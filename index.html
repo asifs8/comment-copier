@@ -5,60 +5,162 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Comment Screenshot to Text</title>
 <style>
-  body { font-family: Arial, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; color: #222; }
-  h1 { font-size: 22px; }
-  h2 { font-size: 16px; margin-top: 28px; }
-  p.hint { color: #666; font-size: 14px; }
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #8b5cf6;
+    --accent-2: #ec4899;
+    --ok: #34d399;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(circle at 10% 0%, rgba(139,92,246,0.25), transparent 40%),
+      radial-gradient(circle at 90% 100%, rgba(236,72,153,0.2), transparent 40%),
+      var(--bg);
+    display: flex; justify-content: center; padding: 48px 16px;
+  }
+  .wrap { width: 100%; max-width: 640px; }
+  header { text-align: center; margin-bottom: 28px; }
+  header h1 {
+    margin: 0 0 8px; font-size: 30px; font-weight: 800; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+
+  .card {
+    background: rgba(30,41,59,0.8); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 18px;
+    padding: 22px; margin-bottom: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .step { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+  .step span {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%; font-size: 13px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+
+  .drop {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; padding: 26px 16px; text-align: center; cursor: pointer;
+    border: 2px dashed var(--border); border-radius: 14px; color: var(--muted);
+    transition: border-color .2s, background .2s;
+  }
+  .drop:hover, .drop:focus-within, .drop.active { border-color: var(--accent); background: rgba(139,92,246,0.08); }
+  .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .drop strong { color: var(--text); font-size: 15px; }
+  .drop small { font-size: 13px; }
+
+  #pasteZone {
+    margin-top: 12px; min-height: 56px; padding: 14px; border-radius: 14px;
+    border: 2px dashed var(--border); color: var(--muted); font-size: 14px; outline: none;
+    transition: border-color .2s;
+  }
+  #pasteZone:focus { border-color: var(--accent); }
+  #pasteZone:empty:before { content: attr(data-placeholder); }
+
+  #preview {
+    display: none; width: 100%; max-height: 260px; object-fit: contain; margin-top: 14px;
+    border-radius: 12px; border: 1px solid var(--border); background: #0b1222;
+  }
+
   textarea {
-    width: 100%; height: 200px; padding: 12px; font-size: 15px; font-family: inherit;
-    box-sizing: border-box; border: 1px solid #bbb; border-radius: 6px;
+    width: 100%; height: 190px; padding: 14px; font: inherit; font-size: 15px; line-height: 1.55;
+    color: var(--text); background: #0b1222; border: 1px solid var(--border);
+    border-radius: 12px; resize: vertical; outline: none;
   }
-  input[type=file] { margin-top: 6px; font-size: 14px; }
-  #preview { display: none; max-width: 100%; margin-top: 12px; border: 1px solid #ddd; border-radius: 6px; }
-  .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139,92,246,0.2); }
+  textarea::placeholder { color: #64748b; }
+
+  .row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
   button {
-    padding: 10px 18px; font-size: 15px; border: none; border-radius: 6px;
-    cursor: pointer; background: #2563eb; color: #fff;
+    flex: 1; min-width: 120px; padding: 12px 18px; font: inherit; font-size: 15px; font-weight: 600;
+    border: none; border-radius: 12px; cursor: pointer; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    transition: transform .1s, opacity .2s;
   }
-  button.secondary { background: #6b7280; }
-  button:disabled { background: #9ca3af; cursor: default; }
-  .status { margin-top: 10px; font-size: 14px; min-height: 20px; }
-  .ok { color: #16a34a; }
-  .err { color: #dc2626; }
+  button:hover:not(:disabled) { transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  button.copy-done { background: var(--ok); color: #052e1d; }
+
+  .status { margin-top: 12px; font-size: 14px; min-height: 20px; }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .spinner {
+    display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px;
+    border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { text-align: center; color: #64748b; font-size: 12px; margin-top: 8px; line-height: 1.8; }
+  footer strong { color: var(--muted); }
+  footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  footer a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
-  <h1>Comment Screenshot to Text</h1>
-  <p class="hint">Upload a screenshot of the Instagram comment (or paste it with Ctrl+V). The text is read from the image, then you can copy it.</p>
+<div class="wrap">
+  <header>
+    <h1>Comment Screenshot to Text</h1>
+    <p>Add a screenshot of an Instagram comment, read the words from it, then copy them in one tap.</p>
+  </header>
 
-  <h2>1. Add the screenshot</h2>
-  <input type="file" id="file" accept="image/*">
-  <img id="preview" alt="Screenshot preview">
-  <div class="row">
-    <button id="readBtn" disabled>Read Text</button>
-  </div>
-  <div id="readStatus" class="status"></div>
+  <section class="card">
+    <div class="step"><span>1</span> Add your screenshot</div>
+    <label class="drop" id="dropZone">
+      <input type="file" id="file" accept="image/*">
+      <strong>Choose an image</strong>
+      <small>Tap to browse your photos</small>
+    </label>
+    <div id="pasteZone" contenteditable="true" data-placeholder="Or long-press here and choose Paste"></div>
+    <img id="preview" alt="Screenshot preview">
+    <div class="row">
+      <button id="readBtn" disabled>Read text</button>
+    </div>
+    <div id="readStatus" class="status"></div>
+  </section>
 
-  <h2>2. Text</h2>
-  <textarea id="text" placeholder="The text from the screenshot appears here. You can also type or edit it."></textarea>
-  <div class="row">
-    <button id="copyBtn">Copy</button>
-    <button id="clearBtn" class="secondary">Clear</button>
-  </div>
-  <div id="copyStatus" class="status"></div>
+  <section class="card">
+    <div class="step"><span>2</span> Your text</div>
+    <textarea id="text" placeholder="Text from the screenshot appears here. You can edit it before copying."></textarea>
+    <div class="row">
+      <button id="copyBtn">Copy text</button>
+      <button id="clearBtn" class="ghost">Clear all</button>
+    </div>
+    <div id="copyStatus" class="status"></div>
+  </section>
+
+  <footer>
+    Runs in your browser. Your screenshots are not uploaded anywhere.<br>
+    Made by <strong>asifs8</strong> ·
+    <a href="https://github.com/asifs8/comment-copier/" target="_blank" rel="noopener">View on GitHub</a>
+  </footer>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
 <script>
   const fileInput = document.getElementById('file');
+  const dropZone = document.getElementById('dropZone');
   const preview = document.getElementById('preview');
+  const pasteZone = document.getElementById('pasteZone');
   const readBtn = document.getElementById('readBtn');
+  const copyBtn = document.getElementById('copyBtn');
   const textarea = document.getElementById('text');
   const readStatus = document.getElementById('readStatus');
   const copyStatus = document.getElementById('copyStatus');
   let imageUrl = null;
 
   function setStatus(el, msg, ok) {
-    el.textContent = msg;
+    el.innerHTML = msg;
     el.className = 'status ' + (ok ? 'ok' : 'err');
   }
 
@@ -68,32 +170,56 @@
     preview.src = imageUrl;
     preview.style.display = 'block';
     readBtn.disabled = false;
-    setStatus(readStatus, 'Screenshot ready. Press Read Text.', true);
+    setStatus(readStatus, 'Screenshot ready. Tap Read text.', true);
   }
 
   fileInput.addEventListener('change', () => {
     if (fileInput.files[0]) setImage(fileInput.files[0]);
   });
+  ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('active'); }));
+  ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('active'); }));
+  dropZone.addEventListener('drop', e => {
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) setImage(f);
+  });
 
-  // Allow pasting a screenshot with Ctrl+V
-  document.addEventListener('paste', (e) => {
-    for (const item of e.clipboardData.items) {
-      if (item.type.startsWith('image/')) {
-        setImage(item.getAsFile());
-        break;
-      }
+  // Paste zone: handles clipboard images (Gboard) or images embedded as HTML
+  pasteZone.addEventListener('paste', async (e) => {
+    e.preventDefault();
+    const data = e.clipboardData;
+    const imgItem = [...data.items].find(i => i.type.startsWith('image/'));
+    if (imgItem) {
+      setImage(imgItem.getAsFile());
+      return;
     }
+    const html = data.getData('text/html');
+    const match = html && html.match(/<img[^>]+src="([^"]+)"/);
+    if (match) {
+      try {
+        const blob = await (await fetch(match[1])).blob();
+        setImage(blob);
+        return;
+      } catch (err) { /* fall through */ }
+    }
+    setStatus(readStatus, 'No image found in the clipboard. Copy the screenshot first, then paste.', false);
+  });
+
+  // Also accept Ctrl+V anywhere on the page
+  document.addEventListener('paste', (e) => {
+    if (e.target === pasteZone) return;
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+    if (item) setImage(item.getAsFile());
   });
 
   readBtn.addEventListener('click', async () => {
     if (!imageUrl) return;
     readBtn.disabled = true;
-    setStatus(readStatus, 'Reading text... this can take a few seconds.', true);
+    setStatus(readStatus, '<span class="spinner"></span>Reading text. This can take a few seconds.', true);
     try {
       const result = await Tesseract.recognize(imageUrl, 'eng');
       const text = result.data.text.trim();
       textarea.value = text;
-      setStatus(readStatus, text ? 'Text read. Check it, then press Copy.' : 'No text found. Try a clearer screenshot.', !!text);
+      setStatus(readStatus, text ? 'Text read. Check it, then copy.' : 'No text found. Try a clearer screenshot.', !!text);
     } catch (err) {
       setStatus(readStatus, 'Could not read the image. Try again or type the text.', false);
     } finally {
@@ -101,7 +227,7 @@
     }
   });
 
-  document.getElementById('copyBtn').addEventListener('click', async () => {
+  copyBtn.addEventListener('click', async () => {
     if (!textarea.value.trim()) {
       setStatus(copyStatus, 'Nothing to copy yet.', false);
       return;
@@ -112,14 +238,23 @@
       textarea.select();
       document.execCommand('copy');
     }
-    setStatus(copyStatus, 'Copied to clipboard!', true);
+    copyBtn.textContent = 'Copied!';
+    copyBtn.classList.add('copy-done');
+    setStatus(copyStatus, 'Copied to clipboard.', true);
+    setTimeout(() => {
+      copyBtn.textContent = 'Copy text';
+      copyBtn.classList.remove('copy-done');
+    }, 1800);
   });
 
   document.getElementById('clearBtn').addEventListener('click', () => {
     textarea.value = '';
     fileInput.value = '';
+    pasteZone.textContent = '';
     preview.style.display = 'none';
+    preview.removeAttribute('src');
     readBtn.disabled = true;
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = null;
     readStatus.textContent = '';
     copyStatus.textContent = '';
