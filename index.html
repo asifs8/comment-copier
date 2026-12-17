@@ -3,77 +3,103 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Comment Copier</title>
+<title>Instagram Comment Copier</title>
 <style>
-  body {
-    font-family: Arial, sans-serif;
-    max-width: 640px;
-    margin: 40px auto;
-    padding: 0 16px;
-    color: #222;
-  }
+  body { font-family: Arial, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; color: #222; }
   h1 { font-size: 22px; }
+  h2 { font-size: 16px; margin-top: 28px; }
   p.hint { color: #666; font-size: 14px; }
-  textarea {
-    width: 100%;
-    height: 220px;
-    padding: 12px;
-    font-size: 16px;
-    box-sizing: border-box;
-    border: 1px solid #bbb;
-    border-radius: 6px;
+  input[type=text], textarea {
+    width: 100%; padding: 12px; font-size: 15px;
+    box-sizing: border-box; border: 1px solid #bbb; border-radius: 6px;
   }
-  .buttons { margin-top: 12px; display: flex; gap: 10px; }
+  textarea { height: 200px; font-family: inherit; }
+  .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
   button {
-    padding: 10px 18px;
-    font-size: 15px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    background: #2563eb;
-    color: #fff;
+    padding: 10px 18px; font-size: 15px; border: none; border-radius: 6px;
+    cursor: pointer; background: #2563eb; color: #fff;
   }
   button.secondary { background: #6b7280; }
-  #status { margin-top: 10px; color: #16a34a; min-height: 20px; }
+  button:disabled { background: #9ca3af; cursor: default; }
+  .status { margin-top: 10px; font-size: 14px; min-height: 20px; }
+  .ok { color: #16a34a; }
+  .err { color: #dc2626; }
 </style>
 </head>
 <body>
-  <h1>Comment Copier</h1>
-  <p class="hint">Paste the comment text from Instagram into the box below, then press Copy.</p>
+  <h1>Instagram Comment Copier</h1>
+  <p class="hint">Paste an Instagram reel or post link, then press Get Comment. If that fails, copy the comment from Instagram and paste it into the box below.</p>
 
-  <textarea id="text" placeholder="Paste the comment text here..."></textarea>
+  <h2>1. Try the link</h2>
+  <input type="text" id="url" placeholder="https://www.instagram.com/reel/...">
+  <div class="row">
+    <button id="fetchBtn">Get Comment</button>
+  </div>
+  <div id="fetchStatus" class="status"></div>
 
-  <div class="buttons">
+  <h2>2. Comment text</h2>
+  <textarea id="text" placeholder="The comment text appears here, or paste it manually..."></textarea>
+  <div class="row">
     <button id="copyBtn">Copy</button>
     <button id="clearBtn" class="secondary">Clear</button>
   </div>
-  <div id="status"></div>
+  <div id="copyStatus" class="status"></div>
 
 <script>
+  const urlInput = document.getElementById('url');
   const textarea = document.getElementById('text');
-  const status = document.getElementById('status');
+  const fetchBtn = document.getElementById('fetchBtn');
+  const fetchStatus = document.getElementById('fetchStatus');
+  const copyStatus = document.getElementById('copyStatus');
+
+  function setStatus(el, msg, ok) {
+    el.textContent = msg;
+    el.className = 'status ' + (ok ? 'ok' : 'err');
+  }
+
+  fetchBtn.addEventListener('click', async () => {
+    const link = urlInput.value.trim();
+    if (!link) {
+      setStatus(fetchStatus, 'Paste a link first.', false);
+      return;
+    }
+    fetchBtn.disabled = true;
+    setStatus(fetchStatus, 'Trying to fetch the comment...', true);
+    try {
+      const res = await fetch('/api/comment?url=' + encodeURIComponent(link));
+      const data = await res.json();
+      if (res.ok && data.text) {
+        textarea.value = data.text;
+        setStatus(fetchStatus, 'Comment loaded.', true);
+      } else {
+        setStatus(fetchStatus, 'Could not read this link. Copy the comment manually and paste it below.', false);
+      }
+    } catch (err) {
+      setStatus(fetchStatus, 'Could not read this link. Copy the comment manually and paste it below.', false);
+    } finally {
+      fetchBtn.disabled = false;
+    }
+  });
 
   document.getElementById('copyBtn').addEventListener('click', async () => {
     if (!textarea.value.trim()) {
-      status.style.color = '#dc2626';
-      status.textContent = 'Nothing to copy yet.';
+      setStatus(copyStatus, 'Nothing to copy yet.', false);
       return;
     }
     try {
       await navigator.clipboard.writeText(textarea.value);
-      status.style.color = '#16a34a';
-      status.textContent = 'Copied to clipboard!';
     } catch (err) {
       textarea.select();
       document.execCommand('copy');
-      status.style.color = '#16a34a';
-      status.textContent = 'Copied to clipboard!';
     }
+    setStatus(copyStatus, 'Copied to clipboard!', true);
   });
 
   document.getElementById('clearBtn').addEventListener('click', () => {
+    urlInput.value = '';
     textarea.value = '';
-    status.textContent = '';
+    fetchStatus.textContent = '';
+    copyStatus.textContent = '';
     textarea.focus();
   });
 </script>
