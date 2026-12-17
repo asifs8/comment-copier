@@ -3,17 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Instagram Comment Copier</title>
+<title>Comment Screenshot to Text</title>
 <style>
   body { font-family: Arial, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; color: #222; }
   h1 { font-size: 22px; }
   h2 { font-size: 16px; margin-top: 28px; }
   p.hint { color: #666; font-size: 14px; }
-  input[type=text], textarea {
-    width: 100%; padding: 12px; font-size: 15px;
+  textarea {
+    width: 100%; height: 200px; padding: 12px; font-size: 15px; font-family: inherit;
     box-sizing: border-box; border: 1px solid #bbb; border-radius: 6px;
   }
-  textarea { height: 200px; font-family: inherit; }
+  input[type=file] { margin-top: 6px; font-size: 14px; }
+  #preview { display: none; max-width: 100%; margin-top: 12px; border: 1px solid #ddd; border-radius: 6px; }
   .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
   button {
     padding: 10px 18px; font-size: 15px; border: none; border-radius: 6px;
@@ -27,57 +28,76 @@
 </style>
 </head>
 <body>
-  <h1>Instagram Comment Copier</h1>
-  <p class="hint">Paste an Instagram reel or post link, then press Get Comment. If that fails, copy the comment from Instagram and paste it into the box below.</p>
+  <h1>Comment Screenshot to Text</h1>
+  <p class="hint">Upload a screenshot of the Instagram comment (or paste it with Ctrl+V). The text is read from the image, then you can copy it.</p>
 
-  <h2>1. Try the link</h2>
-  <input type="text" id="url" placeholder="https://www.instagram.com/reel/...">
+  <h2>1. Add the screenshot</h2>
+  <input type="file" id="file" accept="image/*">
+  <img id="preview" alt="Screenshot preview">
   <div class="row">
-    <button id="fetchBtn">Get Comment</button>
+    <button id="readBtn" disabled>Read Text</button>
   </div>
-  <div id="fetchStatus" class="status"></div>
+  <div id="readStatus" class="status"></div>
 
-  <h2>2. Comment text</h2>
-  <textarea id="text" placeholder="The comment text appears here, or paste it manually..."></textarea>
+  <h2>2. Text</h2>
+  <textarea id="text" placeholder="The text from the screenshot appears here. You can also type or edit it."></textarea>
   <div class="row">
     <button id="copyBtn">Copy</button>
     <button id="clearBtn" class="secondary">Clear</button>
   </div>
   <div id="copyStatus" class="status"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
 <script>
-  const urlInput = document.getElementById('url');
+  const fileInput = document.getElementById('file');
+  const preview = document.getElementById('preview');
+  const readBtn = document.getElementById('readBtn');
   const textarea = document.getElementById('text');
-  const fetchBtn = document.getElementById('fetchBtn');
-  const fetchStatus = document.getElementById('fetchStatus');
+  const readStatus = document.getElementById('readStatus');
   const copyStatus = document.getElementById('copyStatus');
+  let imageUrl = null;
 
   function setStatus(el, msg, ok) {
     el.textContent = msg;
     el.className = 'status ' + (ok ? 'ok' : 'err');
   }
 
-  fetchBtn.addEventListener('click', async () => {
-    const link = urlInput.value.trim();
-    if (!link) {
-      setStatus(fetchStatus, 'Paste a link first.', false);
-      return;
-    }
-    fetchBtn.disabled = true;
-    setStatus(fetchStatus, 'Trying to fetch the comment...', true);
-    try {
-      const res = await fetch('/api/comment?url=' + encodeURIComponent(link));
-      const data = await res.json();
-      if (res.ok && data.text) {
-        textarea.value = data.text;
-        setStatus(fetchStatus, 'Comment loaded.', true);
-      } else {
-        setStatus(fetchStatus, 'Could not read this link. Copy the comment manually and paste it below.', false);
+  function setImage(blob) {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = URL.createObjectURL(blob);
+    preview.src = imageUrl;
+    preview.style.display = 'block';
+    readBtn.disabled = false;
+    setStatus(readStatus, 'Screenshot ready. Press Read Text.', true);
+  }
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setImage(fileInput.files[0]);
+  });
+
+  // Allow pasting a screenshot with Ctrl+V
+  document.addEventListener('paste', (e) => {
+    for (const item of e.clipboardData.items) {
+      if (item.type.startsWith('image/')) {
+        setImage(item.getAsFile());
+        break;
       }
+    }
+  });
+
+  readBtn.addEventListener('click', async () => {
+    if (!imageUrl) return;
+    readBtn.disabled = true;
+    setStatus(readStatus, 'Reading text... this can take a few seconds.', true);
+    try {
+      const result = await Tesseract.recognize(imageUrl, 'eng');
+      const text = result.data.text.trim();
+      textarea.value = text;
+      setStatus(readStatus, text ? 'Text read. Check it, then press Copy.' : 'No text found. Try a clearer screenshot.', !!text);
     } catch (err) {
-      setStatus(fetchStatus, 'Could not read this link. Copy the comment manually and paste it below.', false);
+      setStatus(readStatus, 'Could not read the image. Try again or type the text.', false);
     } finally {
-      fetchBtn.disabled = false;
+      readBtn.disabled = false;
     }
   });
 
@@ -96,11 +116,13 @@
   });
 
   document.getElementById('clearBtn').addEventListener('click', () => {
-    urlInput.value = '';
     textarea.value = '';
-    fetchStatus.textContent = '';
+    fileInput.value = '';
+    preview.style.display = 'none';
+    readBtn.disabled = true;
+    imageUrl = null;
+    readStatus.textContent = '';
     copyStatus.textContent = '';
-    textarea.focus();
   });
 </script>
 </body>
